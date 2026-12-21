@@ -133,7 +133,8 @@ function create(defaults: Options = {}): RedaxiosInstance {
 			data = JSON.stringify(data);
 			hdrs['content-type'] = 'application/json';
 		}
-		if (opts.baseURL) url = url.replace(/^(?!.*\/\/)\/?/, `${opts.baseURL}/`);
+		if (opts.baseURL && !/^([a-z][a-z\d+.-]*:)?\/\//i.test(url))
+			url = url ? `${opts.baseURL.replace(/\/+$/, '')}/${url.replace(/^\//, '')}` : opts.baseURL;
 		if (opts.params)
 			url +=
 				(~url.indexOf('?') ? '&' : '?') +

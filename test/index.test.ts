@@ -332,23 +332,35 @@ describe('redaxios', () => {
 			expect(res.status).toBe(200);
 		});
 
-		it('should resolve baseURL for relative URIs', async () => {
-			const fetchMock = mockFetch('');
-			await axios.get('/bar', { baseURL: '/foo' });
-			expect(lastCall(fetchMock)[0]).toBe('/foo/bar');
+		it.each([
+			['/foo', '/bar', '/foo/bar'],
+			['/', '/users', '/users'],
+			['http://foo', 'bar', 'http://foo/bar'],
+			['https://api.example.com/', '/users', 'https://api.example.com/users'],
+			['https://api.example.com/v1///', 'users', 'https://api.example.com/v1/users'],
+			['/foo', 'a//b', '/foo/a//b'],
+			['/foo', '', '/foo'],
+			['/foo/', '', '/foo/']
+		])('should join baseURL "%s" and "%s" as "%s"', async (baseURL, url, expected) => {
+			const fetchMock = mockFetch();
+			await axios.get(url, { baseURL });
+			expect(lastCall(fetchMock)[0]).toBe(expected);
 		});
 
-		it('should insert a slash before paths without a leading slash', async () => {
-			const fetchMock = mockFetch('');
-			await axios.get('bar', { baseURL: 'http://foo' });
-			expect(lastCall(fetchMock)[0]).toBe('http://foo/bar');
+		it('should apply baseURL when the query contains an absolute URL', async () => {
+			const fetchMock = mockFetch();
+			await axios.get('/redirect?to=https://example.com', { baseURL: 'https://api.example.com' });
+			expect(lastCall(fetchMock)[0]).toBe('https://api.example.com/redirect?to=https://example.com');
 		});
 
-		it('should not apply baseURL to absolute URLs', async () => {
-			const fetchMock = mockFetch('');
-			await axios.get('https://example.com/bar', { baseURL: 'http://foo' });
-			expect(lastCall(fetchMock)[0]).toBe('https://example.com/bar');
-		});
+		it.each(['https://example.com/bar', 'ftp://example.com/bar', '//example.com/bar', '///users'])(
+			'should ignore baseURL for "%s"',
+			async (url) => {
+				const fetchMock = mockFetch();
+				await axios.get(url, { baseURL: 'http://foo' });
+				expect(lastCall(fetchMock)[0]).toBe(url);
+			}
+		);
 
 		it('should combine baseURL with params', async () => {
 			const fetchMock = mockFetch('');
