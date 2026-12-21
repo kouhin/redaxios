@@ -114,7 +114,7 @@ function createError(
 }
 
 function create(defaults: Options = {}): RedaxiosInstance {
-	function redaxios<T = any>(
+	async function redaxios<T = any>(
 		urlOrConfig: string | Options,
 		config?: Options,
 		_method?: string,
