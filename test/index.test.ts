@@ -139,8 +139,8 @@ describe('redaxios', () => {
 			expect(err.isAxiosError).toBe(true);
 			expect(err.code).toBe('ERR_BAD_REQUEST');
 			expect(err.config).toBeDefined();
-			expect(err.response.status).toBe(404);
-			expect(err.response.data).toBe('Not Found');
+			expect(err.response?.status).toBe(404);
+			expect(err.response?.data).toBe('Not Found');
 			expect(axios.isAxiosError(err)).toBe(true);
 		});
 
@@ -340,10 +340,10 @@ describe('redaxios', () => {
 			expect(err.code).toBe(code);
 			expect(err.status).toBe(status);
 			expect(err.message).toBe(`Request failed with status code ${status}`);
-			expect(err.response.status).toBe(status);
-			expect(err.response.data).toBeInstanceOf(ReadableStream);
-			expect(err.response.data).toBe(err.response.body);
-			expect(await new Response(err.response.data).text()).toBe(`status ${status}`);
+			expect(err.response?.status).toBe(status);
+			expect(err.response?.data).toBeInstanceOf(ReadableStream);
+			expect(err.response?.data).toBe(err.response?.body);
+			expect(await new Response(err.response?.data).text()).toBe(`status ${status}`);
 		});
 
 		it('should resolve a stream when validateStatus accepts a 404', async () => {
@@ -360,7 +360,7 @@ describe('redaxios', () => {
 			);
 			expect(err.status).toBe(202);
 			expect(err.code).toBe('ERR_BAD_REQUEST');
-			expect(await new Response(err.response.data).text()).toBe('status 202');
+			expect(await new Response(err.response?.data).text()).toBe('status 202');
 		});
 	});
 
@@ -985,8 +985,8 @@ describe('redaxios', () => {
 			expect(err.code).toBe(code as RedaxiosError['code']);
 			expect(err.status).toBe(status);
 			expect(err.isAxiosError).toBe(true);
-			expect(err.response.status).toBe(status);
-			expect(err.response.data).toBe(`status ${status}`);
+			expect(err.response?.status).toBe(status);
+			expect(err.response?.data).toBe(`status ${status}`);
 		});
 
 		it('should produce ERR_NETWORK for network failures', async () => {
@@ -997,6 +997,7 @@ describe('redaxios', () => {
 			expect(err.code).toBe('ERR_NETWORK');
 			expect(err.status).toBe(0);
 			expect(err.isAxiosError).toBe(true);
+			expect(err.response).toBeUndefined();
 			expect(err.config.headers).toEqual({ 'x-foo': 'bar' });
 		});
 
@@ -1024,17 +1025,17 @@ describe('redaxios', () => {
 				headers: { 'x-request-id': 'abc' }
 			});
 			const err = await catchError(axios.post('/foo', { bad: 'data' }));
-			expect(err.response.status).toBe(422);
-			expect(err.response.statusText).toBe('Unprocessable Entity');
-			expect(err.response.headers.get('x-request-id')).toBe('abc');
-			expect(err.response.data).toEqual({ errors: ['invalid'] });
+			expect(err.response?.status).toBe(422);
+			expect(err.response?.statusText).toBe('Unprocessable Entity');
+			expect(err.response?.headers.get('x-request-id')).toBe('abc');
+			expect(err.response?.data).toEqual({ errors: ['invalid'] });
 		});
 
 		it('should include config in error', async () => {
 			mockFetch('', { status: 403 });
 			const err = await catchError(axios.get('/secret', { headers: { 'x-token': 'abc' } }));
 			expect(err.config.headers).toEqual({ 'x-token': 'abc' });
-			expect(err.response.config).toBe(err.config);
+			expect(err.response?.config).toBe(err.config);
 		});
 
 		it('should support error toJSON()', async () => {
@@ -1111,6 +1112,7 @@ describe('redaxios', () => {
 			expect(err.code).toBe('ERR_CANCELED');
 			expect(err.message).toBe('canceled');
 			expect(err.status).toBe(0);
+			expect(err.response).toBeUndefined();
 			expect(err.config.signal).toBe(controller.signal);
 			expect(axios.isCancel(err)).toBe(true);
 		});
@@ -1153,6 +1155,7 @@ describe('redaxios', () => {
 			expect(err.code).toBe('ECONNABORTED');
 			expect(err.message).toBe('timeout of 50ms exceeded');
 			expect(err.status).toBe(0);
+			expect(err.response).toBeUndefined();
 			expect(err.config.timeout).toBe(50);
 			expect(axios.isCancel(err)).toBe(false);
 		});
