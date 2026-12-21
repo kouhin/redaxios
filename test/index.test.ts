@@ -524,6 +524,23 @@ describe('redaxios', () => {
 	});
 
 	describe('request body', () => {
+		it('should preserve a mixed-case request Content-Type when serializing an object', async () => {
+			const res = await axios.post(
+				`${baseUrl}/echo`,
+				{ a: 1 },
+				{ headers: { 'CoNtEnT-TyPe': 'application/vnd.api+json' } }
+			);
+			expect(res.data.headers['content-type']).toBe('application/vnd.api+json');
+			expect(res.data.body).toBe('{"a":1}');
+		});
+
+		it('should preserve the instance Content-Type when serializing an array', async () => {
+			const api = axios.create({ headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+			const res = await api.post(`${baseUrl}/echo`, [1, 2]);
+			expect(res.data.headers['content-type']).toBe('application/json; charset=utf-8');
+			expect(res.data.body).toBe('[1,2]');
+		});
+
 		it('should serialize arrays as JSON', async () => {
 			const fetchMock = mockFetch();
 			await axios.post('/foo', [1, 2, 3]);
@@ -659,6 +676,24 @@ describe('redaxios', () => {
 			const [, init] = lastCall(fetchMock);
 			expect(init.body).toBe('{"a":1}');
 			expect(init.headers).toEqual({ 'x-foo': 'bar', 'x-signature': 'signed', 'content-type': 'application/json' });
+		});
+
+		it('should preserve a Content-Type set by a transform', async () => {
+			await axios.patch(
+				'/foo',
+				{ a: 1 },
+				{
+					headers: {},
+					transformRequest: [
+						(_data, headers) => {
+							(headers as Record<string, string>)['Content-Type'] = 'application/merge-patch+json';
+						}
+					]
+				}
+			);
+			const [, init] = lastCall(fetchMock);
+			expect(init.headers).toEqual({ 'content-type': 'application/merge-patch+json' });
+			expect(init.body).toBe('{"a":1}');
 		});
 
 		it('should apply multiple transforms in order', async () => {

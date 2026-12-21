@@ -125,14 +125,14 @@ function create(defaults: Options = {}): RedaxiosInstance {
 		let url = typeof urlOrConfig === 'string' ? urlOrConfig : urlOrConfig.url!;
 		const opts = deepMerge(defaults as Record<string, any>, config as Record<string, any>) as Options;
 		const resp = { config: opts } as Response<any>;
-		const hdrs: Record<string, string> = {};
 		let data = _data || opts.data;
 
 		for (const f of opts.transformRequest || []) data = f(data, opts.headers) || data;
-		if (opts.auth) hdrs.authorization = opts.auth;
+		const headers = deepMerge({}, opts.headers, true);
+		if (opts.auth) headers.authorization = opts.auth;
 		if (data && typeof data === 'object' && typeof data.append !== 'function' && typeof data.text !== 'function') {
 			data = JSON.stringify(data);
-			hdrs['content-type'] = 'application/json';
+			headers['content-type'] ??= 'application/json';
 		}
 		if (opts.baseURL && !/^([a-z][a-z\d+.-]*:)?\/\//i.test(url))
 			url = url ? `${opts.baseURL.replace(/\/+$/, '')}/${url.replace(/^\//, '')}` : opts.baseURL;
@@ -153,7 +153,7 @@ function create(defaults: Options = {}): RedaxiosInstance {
 		return (opts.fetch || fetch)(url, {
 			method: (_method || (opts.method as string) || 'get').toUpperCase(),
 			body: data,
-			headers: deepMerge(opts.headers as Record<string, string>, hdrs, true) as Record<string, string>,
+			headers,
 			credentials: opts.withCredentials ? 'include' : undefined,
 			signal: sig
 		})
