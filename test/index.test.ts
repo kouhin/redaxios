@@ -466,6 +466,20 @@ describe('redaxios', () => {
 			expect(lastCall(fetchMock)[0]).toBe('/foo?a=1&b=2');
 		});
 
+		it('should replace instance params with URLSearchParams and preserve repeated keys', async () => {
+			const fetchMock = mockFetch();
+			const api = axios.create({ params: { a: 1 } });
+			await api.get('/foo', { params: new URLSearchParams('b=2&b=3') });
+			expect(lastCall(fetchMock)[0]).toBe('/foo?b=2&b=3');
+		});
+
+		it('should replace instance URLSearchParams with plain params', async () => {
+			const fetchMock = mockFetch();
+			const api = axios.create({ params: new URLSearchParams('a=1') });
+			await api.get('/foo', { params: { b: 2 } });
+			expect(lastCall(fetchMock)[0]).toBe('/foo?b=2');
+		});
+
 		it('should deliver params to the server', async () => {
 			const res = await axios.get(`${baseUrl}/echo?x=0`, { params: { a: 1, q: 'a b' } });
 			expect(res.data.search).toBe('?x=0&a=1&q=a+b');
@@ -473,6 +487,39 @@ describe('redaxios', () => {
 	});
 
 	describe('options.headers', () => {
+		it('should send only the entries of a Headers instance', async () => {
+			const fetchMock = mockFetch();
+			await axios('/', { headers: new Headers({ 'X-Token': 'abc' }) });
+			expect(lastCall(fetchMock)[1].headers).toEqual({ 'x-token': 'abc' });
+		});
+
+		it('should merge request Headers with plain defaults case-insensitively', async () => {
+			const fetchMock = mockFetch();
+			const api = axios.create({ headers: { 'X-Token': 'old', 'X-Default': 'a' } });
+			await api('/', { headers: new Headers({ 'X-Token': 'abc' }) });
+			expect(lastCall(fetchMock)[1].headers).toEqual({ 'x-token': 'abc', 'x-default': 'a' });
+		});
+
+		it('should merge default Headers with request Headers and generated headers', async () => {
+			const fetchMock = mockFetch();
+			const api = axios.create({ headers: new Headers({ 'X-Default': 'a' }) });
+			await api('/', { headers: new Headers({ 'X-Token': 'abc' }), auth: 'Bearer token' });
+			expect(lastCall(fetchMock)[1].headers).toEqual({
+				'x-default': 'a',
+				'x-token': 'abc',
+				authorization: 'Bearer token'
+			});
+		});
+
+		it('should let plain request headers override default Headers case-insensitively', async () => {
+			const fetchMock = mockFetch();
+			const api = axios.create({ headers: new Headers({ 'X-Token': 'old', 'X-Default': 'a' }) });
+			await api('/', { headers: { 'X-Token': 'abc' } });
+			expect(lastCall(fetchMock)[1].headers).toEqual({ 'x-token': 'abc', 'x-default': 'a' });
+			await api('/');
+			expect(lastCall(fetchMock)[1].headers).toEqual({ 'x-token': 'old', 'x-default': 'a' });
+		});
+
 		it('should send request headers', async () => {
 			const fetchMock = mockFetch();
 			await axios('/', { headers: { 'x-foo': '2' } });
@@ -539,6 +586,13 @@ describe('redaxios', () => {
 			const res = await api.post(`${baseUrl}/echo`, [1, 2]);
 			expect(res.data.headers['content-type']).toBe('application/json; charset=utf-8');
 			expect(res.data.body).toBe('[1,2]');
+		});
+
+		it('should merge nested plain objects and let null replace a default object', async () => {
+			const fetchMock = mockFetch();
+			const api = axios.create({ data: { nested: { a: 1 }, clear: { b: 2 } } });
+			await api('/foo', { method: 'post', data: { nested: { c: 3 }, clear: null } });
+			expect(JSON.parse(lastCall(fetchMock)[1].body)).toEqual({ nested: { a: 1, c: 3 }, clear: null });
 		});
 
 		it('should serialize arrays as JSON', async () => {
@@ -1026,6 +1080,16 @@ describe('redaxios', () => {
 	});
 
 	describe('options.signal (request cancellation)', () => {
+		it('should cancel with the request signal when an instance signal is set', async () => {
+			const api = axios.create({ signal: new AbortController().signal });
+			const controller = new AbortController();
+			const promise = api.get(`${baseUrl}/delay/200`, { signal: controller.signal });
+			controller.abort();
+			const err = await catchError(promise);
+			expect(err.config.signal).toBe(controller.signal);
+			expect(err.code).toBe('ERR_CANCELED');
+		});
+
 		it('should pass signal directly to fetch when no timeout is set', async () => {
 			const controller = new AbortController();
 			const fetchMock = mockFetch('');

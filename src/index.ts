@@ -84,14 +84,25 @@ export interface RedaxiosInstance {
 	isCancel: (value: any) => boolean;
 }
 
+const normalizeHeaders = (opts: Options = {}) =>
+	opts.headers instanceof Headers ? { ...opts, headers: Object.fromEntries(opts.headers) } : opts;
+
+const isPlainObject = (v: any) =>
+	v && typeof v === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(v));
+
 function deepMerge(opts: Record<string, any>, overrides?: Record<string, any>, lc?: boolean): Record<string, any> {
-	if (Array.isArray(opts)) return (opts as any[]).concat(overrides);
 	const out: Record<string, any> = {};
 	for (const i in opts) out[lc ? i.toLowerCase() : i] = opts[i];
 	for (const i in overrides) {
 		const k = lc ? i.toLowerCase() : i,
-			v = overrides[i];
-		out[k] = k in out && typeof v === 'object' ? deepMerge(out[k], v, k === 'headers') : v;
+			a = out[k],
+			b = overrides[i];
+		out[k] =
+			Array.isArray(a) && Array.isArray(b)
+				? a.concat(b)
+				: isPlainObject(a) && isPlainObject(b)
+					? deepMerge(a, b, k === 'headers')
+					: b;
 	}
 	return out;
 }
@@ -123,7 +134,7 @@ function create(defaults: Options = {}): RedaxiosInstance {
 	): Promise<Response<T>> {
 		if (typeof urlOrConfig !== 'string') config = urlOrConfig;
 		let url = typeof urlOrConfig === 'string' ? urlOrConfig : urlOrConfig.url!;
-		const opts = deepMerge(defaults as Record<string, any>, config as Record<string, any>) as Options;
+		const opts = deepMerge(normalizeHeaders(defaults), normalizeHeaders(config)) as Options;
 		const resp = { config: opts } as Response<any>;
 		let data = _data || opts.data;
 
