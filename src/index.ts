@@ -57,6 +57,7 @@ export interface Response<T = any> {
 }
 
 export interface RedaxiosError<T = any> extends Error {
+	cause?: unknown;
 	config: Options;
 	response?: Response<T>;
 	status: number;
@@ -107,20 +108,38 @@ function deepMerge(opts: Record<string, any>, overrides?: Record<string, any>, l
 	return out;
 }
 
+function summarizeCause(e: any, nested?: boolean): unknown {
+	if (!e || typeof e !== 'object') return typeof e === 'bigint' ? String(e) : e;
+	const out: Record<string, unknown> = {};
+	for (const k of ['name', 'message', 'code']) {
+		const v = e[k];
+		if (typeof v === 'string' || typeof v === 'number') out[k] = v;
+	}
+	if (!nested && e.cause !== undefined && e.cause !== e) out.cause = summarizeCause(e.cause, true);
+	return out;
+}
+
 function createError(
 	msg: string,
 	config: Options,
 	status: number,
 	code?: RedaxiosError['code'],
+	cause?: unknown,
 	response?: Response
 ): RedaxiosError {
-	const err = Object.assign(new Error(msg), {
+	const err = Object.assign(new Error(msg, cause === undefined ? undefined : { cause }), {
 		config,
 		response,
 		status,
 		code: code || (status >= 500 ? 'ERR_BAD_RESPONSE' : 'ERR_BAD_REQUEST'),
 		isAxiosError: true as const,
-		toJSON: () => ({ message: err.message, config, code: err.code, status })
+		toJSON: () => ({
+			message: err.message,
+			config,
+			code: err.code,
+			status,
+			...(cause !== undefined && { cause: summarizeCause(cause) })
+		})
 	});
 	return err as RedaxiosError;
 }
@@ -174,7 +193,14 @@ function create(defaults: Options = {}): RedaxiosInstance {
 					(opts.validateStatus ? opts.validateStatus(res.status) : res.ok)
 						? resp
 						: Promise.reject(
-								createError(`Request failed with status code ${res.status}`, opts, res.status, undefined, resp)
+								createError(
+									`Request failed with status code ${res.status}`,
+									opts,
+									res.status,
+									undefined,
+									undefined,
+									resp
+								)
 							);
 				if (opts.responseType === 'stream') {
 					resp.data = res.body;
@@ -191,13 +217,13 @@ function create(defaults: Options = {}): RedaxiosInstance {
 			})
 			.catch((err) =>
 				Promise.reject(
-					err.isAxiosError
+					err?.isAxiosError
 						? err
-						: err.name === 'TimeoutError'
-							? createError(`timeout of ${opts.timeout}ms exceeded`, opts, 0, 'ECONNABORTED')
+						: err?.name === 'TimeoutError'
+							? createError(`timeout of ${opts.timeout}ms exceeded`, opts, 0, 'ECONNABORTED', err)
 							: sig?.aborted
-								? createError('canceled', opts, 0, 'ERR_CANCELED')
-								: createError(err.message || 'Network Error', opts, 0, 'ERR_NETWORK')
+								? createError('canceled', opts, 0, 'ERR_CANCELED', err)
+								: createError(err?.message || 'Network Error', opts, 0, 'ERR_NETWORK', err)
 				)
 			);
 	}
