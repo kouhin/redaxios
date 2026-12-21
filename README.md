@@ -21,7 +21,7 @@ This fork addresses all of the above while keeping the original design philosoph
 ## Changes from upstream
 
 - **Full TypeScript rewrite** with exported types: `Options`, `Response`, `RedaxiosError`, `RedaxiosInstance`, etc.
-- **Axios-compatible error handling** -- errors are proper `Error` instances with `message`, `status`, `code` (`ERR_BAD_REQUEST` / `ERR_BAD_RESPONSE` / `ERR_NETWORK` / `ERR_CANCELED` / `ECONNABORTED`), `response`, `config`, and `isAxiosError` flag.
+- **Axios-compatible error handling** -- errors are `Error` instances with `message`, `status`, `code` (`ERR_BAD_REQUEST` / `ERR_BAD_RESPONSE` / `ERR_NETWORK` / `ERR_CANCELED` / `ECONNABORTED`), `config`, and the `isAxiosError` flag. HTTP status errors include the full `response`. For network, timeout, and cancellation errors, `response` is `undefined`.
 - **`axios.isAxiosError()` helper** for type-safe error checking.
 - **Request cancellation** via `AbortController` / `signal` option, with `axios.isCancel()` helper.
 - **Request timeout** via `timeout` option (in milliseconds), using `AbortSignal.timeout()`.

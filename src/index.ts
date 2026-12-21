@@ -58,7 +58,7 @@ export interface Response<T = any> {
 
 export interface RedaxiosError<T = any> extends Error {
 	config: Options;
-	response: Response<T>;
+	response?: Response<T>;
 	status: number;
 	code: 'ERR_BAD_REQUEST' | 'ERR_BAD_RESPONSE' | 'ERR_NETWORK' | 'ERR_CANCELED' | 'ECONNABORTED';
 	isAxiosError: true;
@@ -110,9 +110,9 @@ function deepMerge(opts: Record<string, any>, overrides?: Record<string, any>, l
 function createError(
 	msg: string,
 	config: Options,
-	response: Response,
 	status: number,
-	code?: RedaxiosError['code']
+	code?: RedaxiosError['code'],
+	response?: Response
 ): RedaxiosError {
 	const err = Object.assign(new Error(msg), {
 		config,
@@ -135,7 +135,6 @@ function create(defaults: Options = {}): RedaxiosInstance {
 		if (typeof urlOrConfig !== 'string') config = urlOrConfig;
 		let url = typeof urlOrConfig === 'string' ? urlOrConfig : urlOrConfig.url!;
 		const opts = deepMerge(normalizeHeaders(defaults), normalizeHeaders(config)) as Options;
-		const resp = { config: opts } as Response<any>;
 		let data = _data || opts.data;
 
 		for (const f of opts.transformRequest || []) data = f(data, opts.headers) || data;
@@ -169,11 +168,14 @@ function create(defaults: Options = {}): RedaxiosInstance {
 			signal: sig
 		})
 			.then((res) => {
+				const resp = { config: opts } as Response<any>;
 				for (const i in res) if (typeof (res as any)[i] !== 'function') (resp as any)[i] = (res as any)[i];
 				const settle = () =>
 					(opts.validateStatus ? opts.validateStatus(res.status) : res.ok)
 						? resp
-						: Promise.reject(createError(`Request failed with status code ${res.status}`, opts, resp, res.status));
+						: Promise.reject(
+								createError(`Request failed with status code ${res.status}`, opts, res.status, undefined, resp)
+							);
 				if (opts.responseType === 'stream') {
 					resp.data = res.body;
 					return settle();
@@ -192,10 +194,10 @@ function create(defaults: Options = {}): RedaxiosInstance {
 					err.isAxiosError
 						? err
 						: err.name === 'TimeoutError'
-							? createError(`timeout of ${opts.timeout}ms exceeded`, opts, resp, 0, 'ECONNABORTED')
+							? createError(`timeout of ${opts.timeout}ms exceeded`, opts, 0, 'ECONNABORTED')
 							: sig?.aborted
-								? createError('canceled', opts, resp, 0, 'ERR_CANCELED')
-								: createError(err.message || 'Network Error', opts, resp, 0, 'ERR_NETWORK')
+								? createError('canceled', opts, 0, 'ERR_CANCELED')
+								: createError(err.message || 'Network Error', opts, 0, 'ERR_NETWORK')
 				)
 			);
 	}
