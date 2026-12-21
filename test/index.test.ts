@@ -1001,6 +1001,42 @@ describe('redaxios', () => {
 			expect(err.config.headers).toEqual({ 'x-foo': 'bar' });
 		});
 
+		it('should preserve the fetch error and serialize its underlying network failure', async () => {
+			const cause = Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' });
+			const failure = new TypeError('fetch failed', { cause });
+			mockFetchError(failure);
+			const err = await catchError(axios.get('/foo'));
+			expect(err.code).toBe('ERR_NETWORK');
+			expect(err.message).toBe('fetch failed');
+			expect(err.cause).toBe(failure);
+			expect(JSON.parse(JSON.stringify(err)).cause).toEqual({
+				name: 'TypeError',
+				message: 'fetch failed',
+				cause: { name: 'Error', message: 'Connect Timeout Error', code: 'UND_ERR_CONNECT_TIMEOUT' }
+			});
+		});
+
+		it('should serialize a self-referential cause only once', async () => {
+			const failure = new Error('loop');
+			failure.cause = failure;
+			mockFetchError(failure);
+			const err = await catchError(axios.get('/foo'));
+			expect(JSON.parse(JSON.stringify(err)).cause).toEqual({ name: 'Error', message: 'loop' });
+		});
+
+		it('should limit longer cycles to two levels in JSON', async () => {
+			const inner = new Error('inner');
+			const outer = new Error('outer', { cause: inner });
+			inner.cause = outer;
+			mockFetchError(outer);
+			const err = await catchError(axios.get('/foo'));
+			expect(JSON.parse(JSON.stringify(err)).cause).toEqual({
+				name: 'Error',
+				message: 'outer',
+				cause: { name: 'Error', message: 'inner' }
+			});
+		});
+
 		it('should fall back to "Network Error" when the failure has no message', async () => {
 			mockFetchError(new TypeError(''));
 			const err = await catchError(axios.get('/foo'));
@@ -1042,6 +1078,8 @@ describe('redaxios', () => {
 			mockFetch('', { status: 404 });
 			const err = await catchError(axios.get('/missing'));
 			const json = (err as RedaxiosError & { toJSON(): any }).toJSON();
+			expect(err).not.toHaveProperty('cause');
+			expect(json).not.toHaveProperty('cause');
 			expect(json.message).toBe('Request failed with status code 404');
 			expect(json.status).toBe(404);
 			expect(json.code).toBe('ERR_BAD_REQUEST');
@@ -1130,6 +1168,7 @@ describe('redaxios', () => {
 
 		it.each([
 			['a string', 'custom reason'],
+			['null', null],
 			['an Error', new Error('custom reason')]
 		])('should reject with ERR_CANCELED when aborted with %s as the reason', async (_, reason) => {
 			const controller = new AbortController();
@@ -1138,6 +1177,10 @@ describe('redaxios', () => {
 			const err = await catchError(promise);
 			expect(err.code).toBe('ERR_CANCELED');
 			expect(err.message).toBe('canceled');
+			expect(err.cause).toBe(reason);
+			expect(JSON.parse(JSON.stringify(err)).cause).toEqual(
+				reason instanceof Error ? { name: 'Error', message: reason.message } : reason
+			);
 		});
 
 		it('should not affect successful requests when signal is not aborted', async () => {
@@ -1154,6 +1197,8 @@ describe('redaxios', () => {
 			expect(err.isAxiosError).toBe(true);
 			expect(err.code).toBe('ECONNABORTED');
 			expect(err.message).toBe('timeout of 50ms exceeded');
+			expect(err.cause).toBeInstanceOf(DOMException);
+			expect(JSON.parse(JSON.stringify(err)).cause.name).toBe('TimeoutError');
 			expect(err.status).toBe(0);
 			expect(err.response).toBeUndefined();
 			expect(err.config.timeout).toBe(50);
