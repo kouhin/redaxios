@@ -676,6 +676,16 @@ describe('redaxios', () => {
 	});
 
 	describe('options.fetch', () => {
+		it('should invoke custom fetch immediately and reject with its synchronous error', async () => {
+			const error = new Error('invalid request');
+			const customFetch = mock(() => {
+				throw error;
+			});
+			const req = axios('/foo', { fetch: customFetch as unknown as typeof fetch });
+			expect(customFetch).toHaveBeenCalledTimes(1);
+			expect(await req.catch((err) => err)).toBe(error);
+		});
+
 		it('should accept a custom fetch implementation', async () => {
 			const customFetch = mock((...args: Parameters<typeof fetch>) => fetch(...args));
 			const res = await axios.get(`${baseUrl}/example.json.txt`, { fetch: customFetch as unknown as typeof fetch });
@@ -793,6 +803,37 @@ describe('redaxios', () => {
 				['http://b/', {}],
 				['/', {}]
 			]);
+		});
+	});
+
+	describe('request preparation errors', () => {
+		it('should reject with the original transformRequest error', async () => {
+			const error = new Error('invalid body');
+			const transform = () => {
+				throw error;
+			};
+			const err = await axios.post('/foo', 'data', { transformRequest: [transform] }).catch((err) => err);
+			expect(err).toBe(error);
+		});
+
+		it('should reject with the original paramsSerializer error', async () => {
+			const error = new Error('invalid params');
+			const paramsSerializer = () => {
+				throw error;
+			};
+			const err = await axios.get('/foo', { params: { a: 1 }, paramsSerializer }).catch((err) => err);
+			expect(err).toBe(error);
+		});
+
+		it('should reject with a TypeError for a circular body', async () => {
+			const body: { self?: object } = {};
+			body.self = body;
+			expect(await axios.post('/foo', body).catch((err) => err)).toBeInstanceOf(TypeError);
+		});
+
+		it('should reject with a TypeError for config.data containing a BigInt', async () => {
+			const err = await axios({ url: '/foo', method: 'post', data: { id: 1n } }).catch((err) => err);
+			expect(err).toBeInstanceOf(TypeError);
 		});
 	});
 
