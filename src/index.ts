@@ -158,9 +158,13 @@ function create(defaults: Options = {}): RedaxiosInstance {
 		})
 			.then((res) => {
 				for (const i in res) if (typeof (res as any)[i] !== 'function') (resp as any)[i] = (res as any)[i];
+				const settle = () =>
+					(opts.validateStatus ? opts.validateStatus(res.status) : res.ok)
+						? resp
+						: Promise.reject(createError(`Request failed with status code ${res.status}`, opts, resp, res.status));
 				if (opts.responseType === 'stream') {
 					resp.data = res.body;
-					return resp;
+					return settle();
 				}
 				return (res as any)
 					[opts.responseType || 'text']()
@@ -169,11 +173,7 @@ function create(defaults: Options = {}): RedaxiosInstance {
 						resp.data = JSON.parse(d);
 					})
 					.catch(Object)
-					.then(() =>
-						(opts.validateStatus ? opts.validateStatus(res.status) : res.ok)
-							? resp
-							: Promise.reject(createError(`Request failed with status code ${res.status}`, opts, resp, res.status))
-					);
+					.then(settle);
 			})
 			.catch((err) =>
 				Promise.reject(

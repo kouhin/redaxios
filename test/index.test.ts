@@ -331,6 +331,37 @@ describe('redaxios', () => {
 			expect(res.data).toBeInstanceOf(ReadableStream);
 			expect(await new Response(res.data).text()).toBe('some example content');
 		});
+
+		it.each([
+			[404, 'ERR_BAD_REQUEST'],
+			[500, 'ERR_BAD_RESPONSE']
+		] as const)('should reject stream status %d with %s and an unread body', async (status, code) => {
+			const err = await catchError(axios.get(`${baseUrl}/status/${status}`, { responseType: 'stream' }));
+			expect(err.code).toBe(code);
+			expect(err.status).toBe(status);
+			expect(err.message).toBe(`Request failed with status code ${status}`);
+			expect(err.response.status).toBe(status);
+			expect(err.response.data).toBeInstanceOf(ReadableStream);
+			expect(err.response.data).toBe(err.response.body);
+			expect(await new Response(err.response.data).text()).toBe(`status ${status}`);
+		});
+
+		it('should resolve a stream when validateStatus accepts a 404', async () => {
+			const validateStatus = mock((status: number) => status === 404);
+			const res = await axios.get(`${baseUrl}/status/404`, { responseType: 'stream', validateStatus });
+			expect(validateStatus).toHaveBeenCalledWith(404);
+			expect(res.status).toBe(404);
+			expect(await new Response(res.data).text()).toBe('status 404');
+		});
+
+		it('should reject a stream when validateStatus refuses a 2xx status', async () => {
+			const err = await catchError(
+				axios.get(`${baseUrl}/status/202`, { responseType: 'stream', validateStatus: (s) => s === 200 })
+			);
+			expect(err.status).toBe(202);
+			expect(err.code).toBe('ERR_BAD_REQUEST');
+			expect(await new Response(err.response.data).text()).toBe('status 202');
+		});
 	});
 
 	describe('options.baseURL', () => {
