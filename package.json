@@ -18,6 +18,7 @@
     "build:esm": "bun build src/index.ts --outfile dist/redaxios.js --format esm --target browser",
     "build:cjs": "bun build src/index.ts --outfile dist/redaxios.cjs --format cjs --target browser",
     "test": "bun test",
+    "typecheck": "tsc -p tsconfig.test.json",
     "check": "biome check .",
     "format": "biome format --write .",
     "release": "bun run build && bun test && git commit -am \"$npm_package_version\" && git tag $npm_package_version && git push && git push --tags && npm publish --access public"

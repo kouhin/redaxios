@@ -48,7 +48,8 @@ export interface Response<T = any> {
 	config: Options;
 	data: T;
 	headers: Headers;
-	redirect: boolean;
+	ok: boolean;
+	redirected: boolean;
 	url: string;
 	type: globalThis.ResponseType;
 	body: ReadableStream<Uint8Array> | null;

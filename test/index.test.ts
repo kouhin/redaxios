@@ -11,7 +11,7 @@
  * limitations under the License.
  */
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, expectTypeOf, it, mock, spyOn } from 'bun:test';
 import axios, { type Method, type RedaxiosError } from '../src/index';
 
 let server: ReturnType<typeof Bun.serve>;
@@ -49,6 +49,8 @@ beforeAll(() => {
 
 			const status = path.match(/^\/status\/(\d+)$/);
 			if (status) return new Response(`status ${status[1]}`, { status: Number(status[1]) });
+
+			if (path === '/redirect') return Response.redirect(new URL('/example.txt', url));
 
 			// Reflects the received request back as JSON.
 			if (path === '/echo') {
@@ -250,10 +252,21 @@ describe('redaxios', () => {
 			expect(res.data).toEqual({ a: 1 });
 		});
 
-		it('should expose the response url and headers from a real server', async () => {
+		it('should expose the response url, headers and flags from a real server', async () => {
 			const res = await axios.get(`${baseUrl}/example.txt`);
+			expectTypeOf(res.ok).toEqualTypeOf<boolean>();
+			expectTypeOf(res.redirected).toEqualTypeOf<boolean>();
+			expectTypeOf(res).not.toHaveProperty('redirect');
+			expect(res.ok).toBe(true);
+			expect(res.redirected).toBe(false);
 			expect(res.url).toBe(`${baseUrl}/example.txt`);
 			expect(res.headers.get('content-type')).toStartWith('text/plain');
+		});
+
+		it('should set redirected when fetch follows a redirect', async () => {
+			const res = await axios.get(`${baseUrl}/redirect`);
+			expect(res.redirected).toBe(true);
+			expect(res.url).toBe(`${baseUrl}/example.txt`);
 		});
 
 		it('should resolve 204 No Content with an empty string', async () => {
@@ -701,6 +714,7 @@ describe('redaxios', () => {
 		it('should resolve error statuses accepted by validateStatus', async () => {
 			const res = await axios.get(`${baseUrl}/status/404`, { validateStatus: () => true });
 			expect(res.status).toBe(404);
+			expect(res.ok).toBe(false);
 			expect(res.data).toBe('status 404');
 		});
 
